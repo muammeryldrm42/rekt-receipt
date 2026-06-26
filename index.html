@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rekt Receipt · turn any trade into a screenshot</title>
+<meta name="description" content="Generate a thermal-receipt style liquidation (or win) card for your trades. Built for Rekt.">
+
+<!-- social preview -->
+<meta property="og:title" content="Rekt Receipt">
+<meta property="og:description" content="Turn your liquidation into a receipt worth framing. Make yours, post it, tag @getrektapp.">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Rekt Receipt">
+<meta name="twitter:description" content="Turn your liquidation into a receipt worth framing.">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Archivo:wght@800;900&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<style>
+  :root{
+    --paper:#f6f3ec;
+    --ink:#161310;
+    --faint:#7a7065;
+    --line:#cfc7b8;
+    --rekt:#d11f1f;
+    --win:#159a48;
+    --accent:var(--rekt);
+    --bg:#0c0b0a;
+    --panel:#1a1815;
+    --panel-line:#2c2823;
+    --field:#100f0d;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    background:
+      radial-gradient(900px 500px at 80% -10%, #181511 0%, transparent 60%),
+      var(--bg);
+    color:#e9e3d6;
+    font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+    min-height:100vh;
+    padding:28px 18px 60px;
+  }
+  .wrap{
+    max-width:920px;margin:0 auto;
+    display:grid;grid-template-columns:340px 1fr;gap:34px;align-items:start;
+  }
+  @media(max-width:760px){
+    .wrap{grid-template-columns:1fr;gap:26px}
+    .preview-col{order:-1}
+  }
+  h1{
+    font-family:"Archivo",sans-serif;font-weight:900;
+    font-size:13px;letter-spacing:.34em;margin:0 0 2px;color:#fff;text-transform:uppercase;
+  }
+  .sub{font-size:11px;color:var(--faint);letter-spacing:.12em;margin-bottom:22px}
+
+  .controls label{display:block;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--faint);margin:14px 0 5px}
+  input[type=text],input[type=number],select,textarea{
+    width:100%;background:var(--field);border:1px solid var(--panel-line);
+    color:#f1ebdd;font-family:inherit;font-size:13px;padding:9px 10px;border-radius:7px;outline:none;
+  }
+  textarea{resize:vertical;min-height:48px;line-height:1.5}
+  input:focus,select:focus,textarea:focus{border-color:var(--accent)}
+  .row{display:flex;gap:10px}
+  .row>div{flex:1}
+
+  .seg{display:flex;background:var(--field);border:1px solid var(--panel-line);border-radius:9px;padding:4px;gap:4px;margin-top:4px}
+  .seg button{
+    flex:1;background:transparent;border:0;color:var(--faint);font-family:inherit;font-weight:700;
+    font-size:12px;letter-spacing:.1em;padding:9px 0;border-radius:6px;cursor:pointer;transition:.15s;
+  }
+  .seg button.on{background:var(--accent);color:#fff}
+
+  .btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+  .btn{
+    border:0;cursor:pointer;font-family:inherit;font-weight:700;font-size:12px;
+    letter-spacing:.08em;padding:13px 0;border-radius:9px;transition:.15s;text-transform:uppercase;
+  }
+  .btn.half{flex:1}
+  .btn.full{flex-basis:100%}
+  .btn.dl{background:#f4efe2;color:#161310}
+  .btn.dl:hover{background:#fff}
+  .btn.rnd{background:var(--panel);color:#d8d0c2;border:1px solid var(--panel-line)}
+  .btn.rnd:hover{border-color:var(--accent);color:#fff}
+  .btn.share{background:#101418;color:#fff;border:1px solid #2a3138;display:flex;align-items:center;justify-content:center;gap:8px}
+  .btn.share:hover{border-color:#54616b}
+  .btn.share svg{width:15px;height:15px;fill:#fff}
+  .hint{font-size:10.5px;color:var(--faint);margin-top:13px;line-height:1.6}
+  .hint b{color:#cdc6b8}
+
+  .preview-col{display:flex;flex-direction:column;align-items:center;gap:16px}
+  .stage{padding:14px;display:inline-block}
+  .receipt{
+    position:relative;width:344px;background:var(--paper);color:var(--ink);
+    padding:30px 26px 24px;
+    box-shadow:0 26px 60px -22px rgba(0,0,0,.85), 0 4px 14px rgba(0,0,0,.4);
+    --notch:9px;
+  }
+  .receipt::before,.receipt::after{
+    content:"";position:absolute;left:0;right:0;height:var(--notch);
+    background:
+      repeating-radial-gradient(circle at var(--notch) 0,
+        var(--bg) 0 calc(var(--notch) - 1px), transparent var(--notch) calc(var(--notch)*2));
+    background-size:calc(var(--notch)*2) var(--notch);
+  }
+  .receipt::before{top:calc(var(--notch) * -1 + 1px)}
+  .receipt::after{bottom:calc(var(--notch) * -1 + 1px);transform:scaleY(-1)}
+
+  .r-head{text-align:center;border-bottom:2px solid var(--ink);padding-bottom:12px}
+  .r-brand{font-family:"Archivo",sans-serif;font-weight:900;font-size:46px;line-height:.9;letter-spacing:.06em}
+  .r-tag{font-size:10px;letter-spacing:.22em;margin-top:6px;color:#3a342c}
+  .r-doc{font-size:11px;letter-spacing:.28em;margin-top:9px;color:var(--accent);font-weight:700}
+
+  .r-meta{font-size:11px;line-height:1.85;margin:13px 0;color:#2c281f}
+  .r-meta .l{display:flex;justify-content:space-between}
+  .r-meta .l span:last-child{font-weight:700;color:var(--ink)}
+
+  .dash{border:0;border-top:1px dashed #b3aa99;margin:11px 0}
+
+  .r-lines{font-size:11.5px;line-height:2.05}
+  .r-lines .l{display:flex;justify-content:space-between;gap:10px}
+  .r-lines .l .k{color:#4a443a}
+  .r-lines .l .v{font-weight:700;text-align:right}
+  .v.dir-long{color:var(--win)}
+  .v.dir-short{color:var(--rekt)}
+
+  .r-total{
+    margin-top:12px;padding:12px 0;border-top:2px solid var(--ink);border-bottom:2px solid var(--ink);
+    display:flex;justify-content:space-between;align-items:baseline;
+  }
+  .r-total .tl{font-size:12px;letter-spacing:.12em;font-weight:700}
+  .r-total .tv{font-family:"Archivo",sans-serif;font-weight:900;font-size:27px;color:var(--accent)}
+
+  .r-verdict{text-align:center;font-size:12px;font-weight:700;letter-spacing:.06em;margin:16px 0 4px;line-height:1.5;text-transform:uppercase}
+  .r-note{text-align:center;font-size:10px;color:#6a6356;letter-spacing:.05em;line-height:1.7;margin-bottom:14px}
+
+  .barcode{height:48px;display:flex;gap:2px;justify-content:center;align-items:stretch;margin-top:6px}
+  .barcode i{display:block;background:var(--ink)}
+  .barcode-num{text-align:center;font-size:10px;letter-spacing:.42em;margin-top:6px;color:#2c281f;padding-left:.42em}
+
+  .stamp{
+    position:absolute;top:52%;left:50%;
+    transform:translate(-50%,-50%) rotate(-15deg);
+    border:4px solid var(--accent);color:var(--accent);
+    font-family:"Archivo",sans-serif;font-weight:900;font-size:33px;letter-spacing:.08em;
+    padding:6px 20px;border-radius:8px;opacity:.82;pointer-events:none;
+    text-transform:uppercase;white-space:nowrap;
+    box-shadow:inset 0 0 0 2px var(--accent);
+  }
+
+  .madeby{font-size:10px;color:var(--faint);letter-spacing:.08em;text-align:center}
+  .madeby a{color:#cdc6b8;text-decoration:none;border-bottom:1px dotted #6a6356}
+  .madeby a:hover{color:#fff}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="controls">
+    <h1>Rekt Receipt</h1>
+    <div class="sub">turn any trade into a screenshot</div>
+
+    <label>Outcome</label>
+    <div class="seg" id="modeSeg">
+      <button data-mode="rekt" class="on">REKT</button>
+      <button data-mode="win">WIN</button>
+    </div>
+
+    <label>Pair</label>
+    <input type="text" id="pair" value="SOL-PERP">
+
+    <label>Direction</label>
+    <div class="seg" id="dirSeg">
+      <button data-dir="LONG" class="on">LONG</button>
+      <button data-dir="SHORT">SHORT</button>
+    </div>
+
+    <div class="row">
+      <div>
+        <label>Leverage</label>
+        <input type="text" id="lev" value="20x">
+      </div>
+      <div>
+        <label>Position size</label>
+        <input type="text" id="size" value="$500">
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label>Entry</label>
+        <input type="text" id="entry" value="$182.40">
+      </div>
+      <div>
+        <label id="exitLbl">Liq price</label>
+        <input type="text" id="exit" value="$173.28">
+      </div>
+    </div>
+
+    <label>Trader handle</label>
+    <input type="text" id="trader" value="degen.sol">
+
+    <label id="amtLbl">Amount liquidated</label>
+    <input type="text" id="amount" value="-$500.00">
+
+    <label>Verdict</label>
+    <select id="verdictPick"></select>
+
+    <label>Verdict text (editable)</label>
+    <textarea id="verdict">PAID IN FULL. WITH YOUR DIGNITY.</textarea>
+
+    <div class="btns">
+      <button class="btn rnd half" id="rndBtn">Randomize #</button>
+      <button class="btn dl half" id="dlBtn">Download PNG</button>
+      <button class="btn share full" id="shareBtn">
+        <svg viewBox="0 0 24 24"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+        Share on X
+      </button>
+    </div>
+    <div class="hint">Download the PNG first, then hit Share and <b>attach the image</b>. The caption tags <b>@getrektapp</b> for you.</div>
+  </div>
+
+  <div class="preview-col">
+    <div class="stage" id="stage">
+      <div class="receipt" id="receipt">
+        <div class="stamp" id="stamp">LIQUIDATED</div>
+        <div class="r-head">
+          <div class="r-brand">REKT</div>
+          <div class="r-tag">getrektapp · SOLANA MARKETS</div>
+          <div class="r-doc" id="docType">LIQUIDATION RECEIPT</div>
+        </div>
+
+        <div class="r-meta">
+          <div class="l"><span>DATE</span><span id="dateV"></span></div>
+          <div class="l"><span>ORDER</span><span id="orderV">#RKT-000420</span></div>
+          <div class="l"><span>TRADER</span><span id="traderV">degen.sol</span></div>
+        </div>
+
+        <hr class="dash">
+
+        <div class="r-lines">
+          <div class="l"><span class="k">POSITION</span><span class="v" id="lnPair">SOL-PERP</span></div>
+          <div class="l"><span class="k">SIDE</span><span class="v dir-long" id="lnDir">LONG</span></div>
+          <div class="l"><span class="k">LEVERAGE</span><span class="v" id="lnLev">20x</span></div>
+          <div class="l"><span class="k">SIZE</span><span class="v" id="lnSize">$500</span></div>
+          <div class="l"><span class="k">ENTRY</span><span class="v" id="lnEntry">$182.40</span></div>
+          <div class="l"><span class="k" id="lnExitK">LIQUIDATION</span><span class="v" id="lnExit">$173.28</span></div>
+        </div>
+
+        <div class="r-total">
+          <span class="tl" id="totalK">TOTAL LIQUIDATED</span>
+          <span class="tv" id="totalV">-$500.00</span>
+        </div>
+
+        <div class="r-verdict" id="vText">PAID IN FULL. WITH YOUR DIGNITY.</div>
+        <div class="r-note" id="rNote">NO REFUNDS · NO SURVIVORS · ALL SALES FINAL<br>thank you for playing 💀</div>
+
+        <div class="barcode" id="barcode"></div>
+        <div class="barcode-num" id="barNum">REKT0042069</div>
+
+      </div>
+    </div>
+    <div class="madeby">make yours · tag <a href="https://x.com/getrektapp" target="_blank" rel="noopener">@getrektapp</a></div>
+  </div>
+
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+
+  const verdicts = {
+    rekt:[
+      "PAID IN FULL. WITH YOUR DIGNITY.",
+      "YOU CAME EARLY. YOU ALWAYS DO.",
+      "THE MARKET SAYS THANK YOU.",
+      "WIFE CHANGING MONEY (HERS NOW).",
+      "ZERO BALANCE ACHIEVED. FLAWLESS.",
+      "IT WAS NEVER GONNA BOUNCE.",
+      "NICE STOP LOSS. SHAME ABOUT THE GREED.",
+    ],
+    win:[
+      "EVEN A BROKEN CLOCK IS RIGHT TWICE.",
+      "FRAME THIS. IT WON'T HAPPEN AGAIN.",
+      "TOUCHED GRASS. TOUCHED GREEN. ONCE.",
+      "FINALLY. PROOF I'M NOT JOKING.",
+      "SCREENSHOT BEFORE I GIVE IT BACK.",
+      "GG. CLOSING THE APP FOREVER (LIE).",
+    ]
+  };
+  const notes = {
+    rekt:"NO REFUNDS · NO SURVIVORS · ALL SALES FINAL<br>thank you for playing 💀",
+    win:"PROFITS NOT GUARANTEED · LOSSES ARE<br>keep going. you won't. 🫡"
+  };
+
+  let mode = "rekt";
+  let dir = "LONG";
+
+  function fillVerdictPicker(){
+    const sel = $("verdictPick"); sel.innerHTML="";
+    verdicts[mode].forEach(v=>{
+      const o=document.createElement("option");o.value=v;o.textContent=v;sel.appendChild(o);
+    });
+  }
+
+  function setMode(m){
+    mode=m;
+    document.querySelectorAll("#modeSeg button").forEach(b=>b.classList.toggle("on",b.dataset.mode===m));
+    const root=document.documentElement;
+    if(m==="win"){
+      root.style.setProperty("--accent","var(--win)");
+      $("docType").textContent="PAYOUT RECEIPT";
+      $("stamp").textContent="PAID OUT";
+      $("totalK").textContent="TOTAL PAYOUT";
+      $("amtLbl").textContent="Amount won";
+      $("exitLbl").textContent="Exit price";
+      $("lnExitK").textContent="EXIT";
+      $("amount").value="+$1,240.00";
+    }else{
+      root.style.setProperty("--accent","var(--rekt)");
+      $("docType").textContent="LIQUIDATION RECEIPT";
+      $("stamp").textContent="LIQUIDATED";
+      $("totalK").textContent="TOTAL LIQUIDATED";
+      $("amtLbl").textContent="Amount liquidated";
+      $("exitLbl").textContent="Liq price";
+      $("lnExitK").textContent="LIQUIDATION";
+      $("amount").value="-$500.00";
+    }
+    fillVerdictPicker();
+    $("verdict").value=verdicts[mode][0];
+    render();
+  }
+
+  function setDir(d){
+    dir=d;
+    document.querySelectorAll("#dirSeg button").forEach(b=>b.classList.toggle("on",b.dataset.dir===d));
+    render();
+  }
+
+  function buildBarcode(){
+    const bc=$("barcode");bc.innerHTML="";
+    let seed=(Date.now()%99991)+7;
+    const rnd=()=>{seed=(seed*9301+49297)%233280;return seed/233280;};
+    for(let i=0;i<46;i++){
+      const bar=document.createElement("i");
+      bar.style.width=(rnd()>.6?3:1.4)+"px";
+      bar.style.opacity = rnd()>.12 ? "1":"0";
+      bc.appendChild(bar);
+    }
+  }
+
+  function render(){
+    $("lnPair").textContent=$("pair").value||"—";
+    const dEl=$("lnDir");
+    dEl.textContent=dir;
+    dEl.className="v "+(dir==="LONG"?"dir-long":"dir-short");
+    $("lnLev").textContent=$("lev").value;
+    $("lnSize").textContent=$("size").value;
+    $("lnEntry").textContent=$("entry").value;
+    $("lnExit").textContent=$("exit").value;
+    $("traderV").textContent=$("trader").value||"anon";
+    $("totalV").textContent=$("amount").value;
+    $("vText").textContent=$("verdict").value;
+    $("rNote").innerHTML=notes[mode];
+  }
+
+  function newOrder(){
+    const n=Math.floor(Math.random()*900000+100000);
+    $("orderV").textContent="#RKT-"+n;
+    $("barNum").textContent="REKT"+(Math.floor(Math.random()*9000000+1000000));
+    buildBarcode();
+  }
+
+  function setDate(){
+    const d=new Date();
+    const pad=x=>String(x).padStart(2,"0");
+    $("dateV").textContent=`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  async function downloadPNG(){
+    const btn=$("dlBtn");const old=btn.textContent;btn.textContent="Rendering…";
+    try{
+      await document.fonts.ready;
+      const canvas=await html2canvas($("receipt"),{backgroundColor:null,scale:3,useCORS:true});
+      const a=document.createElement("a");
+      a.download=`rekt-receipt-${mode}.png`;
+      a.href=canvas.toDataURL("image/png");
+      a.click();
+    }catch(e){console.error(e);alert("Render failed. Just screenshot the card instead.");}
+    btn.textContent=old;
+  }
+
+  function shareOnX(){
+    const verdict=$("verdict").value.trim();
+    const tag = mode==="win" ? "made it green for once 🟢" : "got my Rekt Receipt 💀";
+    const txt = `${tag}\n\n"${verdict}"\n\nmake your own and post yours @getrektapp`;
+    const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(txt)}`;
+    window.open(url,"_blank","noopener");
+  }
+
+  document.querySelectorAll("#modeSeg button").forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+  document.querySelectorAll("#dirSeg button").forEach(b=>b.onclick=()=>setDir(b.dataset.dir));
+  ["pair","lev","size","entry","exit","amount","verdict","trader"].forEach(id=>$(id).addEventListener("input",render));
+  $("verdictPick").addEventListener("change",e=>{$("verdict").value=e.target.value;render();});
+  $("rndBtn").onclick=newOrder;
+  $("dlBtn").onclick=downloadPNG;
+  $("shareBtn").onclick=shareOnX;
+
+  fillVerdictPicker();
+  setDate();
+  newOrder();
+  render();
+</script>
+</body>
+</html>
